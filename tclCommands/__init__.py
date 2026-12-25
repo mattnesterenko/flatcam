@@ -1,3 +1,4 @@
+import importlib
 import pkgutil
 import sys
 
@@ -74,7 +75,9 @@ import tclCommands.TclCommandWriteGCode
 __all__ = []
 
 for loader, name, is_pkg in pkgutil.walk_packages(__path__):
-    module = loader.find_module(name).load_module(name)
+    # find_module()/load_module() were removed in Python 3.12; import_module()
+    # reuses the sys.modules cache populated by the explicit imports above.
+    importlib.import_module('tclCommands.%s' % name)
     __all__.append(name)
 
 

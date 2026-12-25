@@ -27,8 +27,13 @@ from shapely.geometry import Polygon, Point, LinearRing
 from shapely.geometry import box as shply_box
 from shapely.ops import unary_union, substring, linemerge
 import shapely.affinity as affinity
-from shapely.wkt import loads as sloads
-from shapely.wkt import dumps as sdumps
+try:
+    from shapely.wkt import loads as sloads
+    from shapely.wkt import dumps as sdumps
+except ImportError:
+    # shapely >= 2.0 removed the shapely.wkt module
+    from shapely import from_wkt as sloads
+    from shapely import to_wkt as sdumps
 from shapely.geometry.base import BaseGeometry
 from shapely.geometry import shape
 
@@ -55,9 +60,17 @@ from appCommon.Common import GracefulException as grace
 from appParsers.ParseSVG import *
 from appParsers.ParseDXF import *
 
+# ortools is OPTIONAL: no CPython 3.15 wheels are published yet (checked 2026-12)
+# and it cannot be built from source practically. When unavailable, the
+# optimized_ortools_* methods fall back to the pure Python TSP implementation.
+ORTOOLS_AVAILABLE = False
 if platform.architecture()[0] == '64bit':
-    from ortools.constraint_solver import pywrapcp
-    from ortools.constraint_solver import routing_enums_pb2
+    try:
+        from ortools.constraint_solver import pywrapcp
+        from ortools.constraint_solver import routing_enums_pb2
+        ORTOOLS_AVAILABLE = True
+    except ImportError:
+        pass
 
 import logging
 
@@ -756,10 +769,10 @@ class Geometry(object):
 
         def bounds_rec(obj):
             if type(obj) is list:
-                gminx = np.Inf
-                gminy = np.Inf
-                gmaxx = -np.Inf
-                gmaxy = -np.Inf
+                gminx = np.inf
+                gminy = np.inf
+                gmaxx = -np.inf
+                gmaxy = -np.inf
 
                 for k in obj:
                     if type(k) is dict:
@@ -2908,6 +2921,11 @@ class CNCjob(Geometry):
         return [(pt.coords.xy[0][0], pt.coords.xy[1][0]) for pt in points]
 
     def optimized_ortools_meta(self, locations, start=None, opt_time=0):
+        if not ORTOOLS_AVAILABLE:
+            # ortools has no CPython 3.15 wheels yet - fall back to the pure
+            # Python TSP so 'M' optimization keeps working (same contract).
+            log.debug('ortools unavailable - optimized_ortools_meta() using optimized_travelling_salesman().')
+            return self.optimized_travelling_salesman(locations, start=start)
         optimized_path = []
 
         tsp_size = len(locations)
@@ -2973,6 +2991,11 @@ class CNCjob(Geometry):
         # ############################################# ##
 
     def optimized_ortools_basic(self, locations, start=None):
+        if not ORTOOLS_AVAILABLE:
+            # ortools has no CPython 3.15 wheels yet - fall back to the pure
+            # Python TSP so 'B' optimization keeps working (same contract).
+            log.debug('ortools unavailable - optimized_ortools_basic() using optimized_travelling_salesman().')
+            return self.optimized_travelling_salesman(locations, start=start)
         optimized_path = []
 
         tsp_size = len(locations)
@@ -3208,7 +3231,7 @@ class CNCjob(Geometry):
                 self.xy_toolchange = None
             else:
                 # either originally it was a string or not, xy_toolchange will be made string
-                self.xy_toolchange = re.sub('[()\[\]]', '', str(self.xy_toolchange)) if self.xy_toolchange else None
+                self.xy_toolchange = re.sub(r'[()\[\]]', '', str(self.xy_toolchange)) if self.xy_toolchange else None
 
                 # and now, xy_toolchange is made into a list of floats in format [x, y]
                 if self.xy_toolchange:
@@ -3233,7 +3256,7 @@ class CNCjob(Geometry):
                 self.xy_end = None
             else:
                 # either originally it was a string or not, xy_end will be made string
-                self.xy_end = re.sub('[()\[\]]', '', str(self.xy_end)) if self.xy_end else None
+                self.xy_end = re.sub(r'[()\[\]]', '', str(self.xy_end)) if self.xy_end else None
 
                 # and now, xy_end is made into a list of floats in format [x, y]
                 if self.xy_end:
@@ -3618,7 +3641,7 @@ class CNCjob(Geometry):
                 self.xy_end = None
             else:
                 # either originally it was a string or not, xy_end will be made string
-                self.xy_end = re.sub('[()\[\]]', '', str(self.xy_end)) if self.xy_end else None
+                self.xy_end = re.sub(r'[()\[\]]', '', str(self.xy_end)) if self.xy_end else None
 
                 # and now, xy_end is made into a list of floats in format [x, y]
                 if self.xy_end:
@@ -3638,7 +3661,7 @@ class CNCjob(Geometry):
                 self.xy_toolchange = None
             else:
                 # either originally it was a string or not, xy_toolchange will be made string
-                self.xy_toolchange = re.sub('[()\[\]]', '', str(self.xy_toolchange)) if self.xy_toolchange else None
+                self.xy_toolchange = re.sub(r'[()\[\]]', '', str(self.xy_toolchange)) if self.xy_toolchange else None
 
                 # and now, xy_toolchange is made into a list of floats in format [x, y]
                 if self.xy_toolchange:
@@ -3873,7 +3896,7 @@ class CNCjob(Geometry):
             if self.xy_toolchange == '':
                 self.xy_toolchange = None
             else:
-                self.xy_toolchange = re.sub('[()\[\]]', '', str(self.xy_toolchange)) if self.xy_toolchange else None
+                self.xy_toolchange = re.sub(r'[()\[\]]', '', str(self.xy_toolchange)) if self.xy_toolchange else None
 
                 if self.xy_toolchange:
                     self.xy_toolchange = [float(eval(a)) for a in self.xy_toolchange.split(",")]
@@ -3888,7 +3911,7 @@ class CNCjob(Geometry):
             pass
 
         # XY_end parameter
-        self.xy_end = re.sub('[()\[\]]', '', str(self.xy_end)) if self.xy_end else None
+        self.xy_end = re.sub(r'[()\[\]]', '', str(self.xy_end)) if self.xy_end else None
         if self.xy_end and self.xy_end != '':
             self.xy_end = [float(eval(a)) for a in self.xy_end.split(",")]
         if self.xy_end and len(self.xy_end) < 2:
@@ -5306,7 +5329,7 @@ class CNCjob(Geometry):
         self.startz = float(startz) if startz is not None else  self.app.defaults["geometry_startz"]
         self.z_end = float(endz) if endz is not None else  self.app.defaults["geometry_endz"]
 
-        self.xy_end = re.sub('[()\[\]]', '', str(endxy)) if endxy else  self.app.defaults["geometry_endxy"]
+        self.xy_end = re.sub(r'[()\[\]]', '', str(endxy)) if endxy else  self.app.defaults["geometry_endxy"]
 
         if self.xy_end and self.xy_end != '':
             self.xy_end = [float(eval(a)) for a in self.xy_end.split(",")]
@@ -5328,7 +5351,7 @@ class CNCjob(Geometry):
             if toolchangexy == '':
                 self.xy_toolchange = None
             else:
-                self.xy_toolchange = re.sub('[()\[\]]', '', str(toolchangexy)) \
+                self.xy_toolchange = re.sub(r'[()\[\]]', '', str(toolchangexy)) \
                     if toolchangexy else self.app.defaults["geometry_toolchangexy"]
 
                 if self.xy_toolchange and self.xy_toolchange != '':
@@ -5608,10 +5631,10 @@ class CNCjob(Geometry):
 
         def bounds_rec(obj):
             if type(obj) is list:
-                minx = np.Inf
-                miny = np.Inf
-                maxx = -np.Inf
-                maxy = -np.Inf
+                minx = np.inf
+                miny = np.inf
+                maxx = -np.inf
+                maxy = -np.inf
 
                 for k in obj:
                     if type(k) is dict:
@@ -5705,7 +5728,7 @@ class CNCjob(Geometry):
         self.z_end = float(endz) if endz is not None else self.app.defaults["geometry_endz"]
 
         self.xy_end = endxy if endxy != '' and endxy else self.app.defaults["geometry_endxy"]
-        self.xy_end = re.sub('[()\[\]]', '', str(self.xy_end)) if self.xy_end else None
+        self.xy_end = re.sub(r'[()\[\]]', '', str(self.xy_end)) if self.xy_end else None
 
         if self.xy_end is not None and self.xy_end != '':
             self.xy_end = [float(eval(a)) for a in self.xy_end.split(",")]
@@ -5725,7 +5748,7 @@ class CNCjob(Geometry):
             if toolchangexy == '':
                 self.xy_toolchange = None
             else:
-                self.xy_toolchange = re.sub('[()\[\]]', '', str(toolchangexy)) if self.xy_toolchange else None
+                self.xy_toolchange = re.sub(r'[()\[\]]', '', str(toolchangexy)) if self.xy_toolchange else None
 
                 if self.xy_toolchange and self.xy_toolchange != '':
                     self.xy_toolchange = [float(eval(a)) for a in self.xy_toolchange.split(",")]
@@ -7544,10 +7567,10 @@ class CNCjob(Geometry):
 
         def bounds_rec(obj):
             if type(obj) is list:
-                cminx = np.Inf
-                cminy = np.Inf
-                cmaxx = -np.Inf
-                cmaxy = -np.Inf
+                cminx = np.inf
+                cminy = np.inf
+                cmaxx = -np.inf
+                cmaxy = -np.inf
 
                 for k in obj:
                     if type(k) is dict:
@@ -7576,16 +7599,16 @@ class CNCjob(Geometry):
 
             bounds_coords = bounds_rec(self.solid_geometry)
         else:
-            minx = np.Inf
-            miny = np.Inf
-            maxx = -np.Inf
-            maxy = -np.Inf
+            minx = np.inf
+            miny = np.inf
+            maxx = -np.inf
+            maxy = -np.inf
             if self.cnc_tools:
                 for k, v in self.cnc_tools.items():
-                    minx = np.Inf
-                    miny = np.Inf
-                    maxx = -np.Inf
-                    maxy = -np.Inf
+                    minx = np.inf
+                    miny = np.inf
+                    maxx = -np.inf
+                    maxy = -np.inf
                     try:
                         for k in v['solid_geometry']:
                             minx_, miny_, maxx_, maxy_ = bounds_rec(k)
@@ -7602,10 +7625,10 @@ class CNCjob(Geometry):
 
             if self.exc_cnc_tools:
                 for k, v in self.exc_cnc_tools.items():
-                    minx = np.Inf
-                    miny = np.Inf
-                    maxx = -np.Inf
-                    maxy = -np.Inf
+                    minx = np.inf
+                    miny = np.inf
+                    maxx = -np.inf
+                    maxy = -np.inf
                     try:
                         for k in v['solid_geometry']:
                             minx_, miny_, maxx_, maxy_ = bounds_rec(k)
@@ -8042,10 +8065,10 @@ def get_bounds(geometry_list):
     :param geometry_list:   List of geometries for which to calculate the bounds limits
     :return:
     """
-    xmin = np.Inf
-    ymin = np.Inf
-    xmax = -np.Inf
-    ymax = -np.Inf
+    xmin = np.inf
+    ymin = np.inf
+    xmax = -np.inf
+    ymax = -np.inf
 
     for gs in geometry_list:
         try:

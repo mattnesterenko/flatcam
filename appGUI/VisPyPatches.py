@@ -29,8 +29,12 @@ def apply_patches():
     }
     """
 
-    markers._marker_dict['++'] = cross_lines
-    markers.marker_types = tuple(sorted(list(markers._marker_dict.copy().keys())))
+    # NOTE: vispy >= 0.15 ships this exact '++' (cross_lines) marker natively
+    # via symbol_shaders/symbol_aliases, so the injection below is only needed
+    # for older vispy releases. Guard it to avoid AttributeError on newer ones.
+    if hasattr(markers, '_marker_dict'):
+        markers._marker_dict['++'] = cross_lines
+        markers.marker_types = tuple(sorted(list(markers._marker_dict.copy().keys())))
 
     # # Add clear_data method to LineVisual to have possibility of clearing data
     # def clear_data(self):
@@ -55,24 +59,16 @@ def apply_patches():
     Grid._prepare_draw = _prepare_draw
     Grid._update_clipper = _update_clipper
 
-    # Patch InfiniteLine visual to 1px width
+    # Patch InfiniteLine visual to fixed width and no line smoothing.
+    # vispy >= 0.15 manages GL state through the visual's gl_state dict
+    # (update_gl_state -> gloo set_state), so the raw OpenGL calls used by
+    # older FlatCAM/vispy combos are replaced with the sanctioned API here,
+    # keeping vispy's GL state tracker in sync.
     def _prepare_draw(self, view=None):
         """This method is called immediately before each draw.
         The *view* argument indicates which view is about to be drawn.
         """
-        GL = None
-        from vispy.app._default_app import default_app
-
-        if default_app is not None and \
-                default_app.backend_name != 'ipynb_webgl':
-            try:
-                import OpenGL.GL as GL
-            except Exception:  # can be other than ImportError sometimes
-                pass
-
-        if GL:
-            GL.glDisable(GL.GL_LINE_SMOOTH)
-            GL.glLineWidth(2.0)
+        self.update_gl_state(line_smooth=False, line_width=2.0)
 
         if self._changed['pos']:
             self.pos_buf.set_data(self._pos)

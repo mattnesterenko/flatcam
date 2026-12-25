@@ -6,7 +6,7 @@
 # MIT Licence                                              #
 # ##########################################################
 
-from importlib.machinery import SourceFileLoader
+import importlib.util
 import os
 from abc import ABCMeta, abstractmethod
 import math
@@ -155,7 +155,11 @@ def load_preprocessors(app):
     for path_search in preprocessors_path_search:
         for file in glob.glob(path_search):
             try:
-                SourceFileLoader('FlatCAMPostProcessor', file).load_module()
+                # load_module() was removed in Python 3.12; execute the file
+                # fresh so every preprocessor class registers via the metaclass
+                spec = importlib.util.spec_from_file_location('FlatCAMPostProcessor', file)
+                module = importlib.util.module_from_spec(spec)
+                spec.loader.exec_module(module)
             except Exception as e:
                 app.log.error(str(e))
     return preprocessors

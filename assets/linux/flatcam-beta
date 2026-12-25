@@ -1,5 +1,23 @@
 #!/bin/bash
 
-script_path=$(readlink -f $0)
-python_script_path=$(dirname $script_path)/../../
-python3 $python_script_path/FlatCAM.py $*
+script_path=$(readlink -f "$0")
+repo_path=$(dirname "$script_path")/../..
+
+# Prefer the repo-local virtualenv (created with --system-site-packages),
+# fall back to the system python3.
+if [ -x "$repo_path/.venv/bin/python" ]; then
+    python_bin="$repo_path/.venv/bin/python"
+else
+    python_bin=python3
+fi
+
+# WSLg's hardware GL path (Mesa D3D12 via /dev/dxg) is NOT safe to use here:
+# it crashes Qt/vispy during painting ("Pure virtual function called!" /
+# SIGSEGV), renders meshes incorrectly on the Wayland/EGL path, and wedging
+# the D3D12 device has been observed to hang the entire Windows host (hard
+# power cycle required). Software rendering (llvmpipe) is stable and plenty
+# fast for FlatCAM's 2D workload. A user-provided value is respected if
+# already set - overriding it is at your own risk to the Windows host.
+export LIBGL_ALWAYS_SOFTWARE="${LIBGL_ALWAYS_SOFTWARE:-1}"
+
+exec "$python_bin" "$repo_path/FlatCAM.py" "$@"
