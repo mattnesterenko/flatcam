@@ -69,7 +69,7 @@ class ToolImage(AppTool):
 
     def set_tool_ui(self):
         # ## Initialize form
-        self.ui.dpi_entry.set_value(96)
+        self.ui.dpi_entry.set_value(600)
         self.ui.image_type.set_value('black')
         self.ui.mask_bw_entry.set_value(250)
         self.ui.mask_r_entry.set_value(250)
@@ -113,7 +113,7 @@ class ToolImage(AppTool):
             self.app.worker_task.emit({'fcn': self.import_image,
                                        'params': [filename, type_obj, dpi, mode, mask]})
 
-    def import_image(self, filename, o_type=_("Gerber"), dpi=96, mode='black', mask=None, outname=None):
+    def import_image(self, filename, o_type=_("Gerber"), dpi=600, mode='black', mask=None, outname=None):
         """
         Adds a new Geometry Object to the projects and populates
         it with shapes extracted from the SVG file.

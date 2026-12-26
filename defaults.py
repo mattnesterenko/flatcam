@@ -752,7 +752,7 @@ class FlatCAMDefaults:
                                       'box, center_x, center_y, columns, combine, connect, contour, default, '
                                       'depthperpass, dia, diatol, dist, drilled_dias, drillz, dpp, dwelltime, '
                                       'endxy, endz, extracut_length, f, feedrate, '
-                                      'feedrate_z, grbl_11, GRBL_laser, gridoffsety, gridx, gridy, has_offset, '
+                                      'feedrate_z, grbl_11, GRBL_laser, GRBL_laser_m4, gridoffsety, gridx, gridy, has_offset, '
                                       'holes, hpgl, iso_type, line_xyz, margin, marlin, method, milled_dias, '
                                       'minoffset, name, offset, opt_type, order, outname, overlap, '
                                       'passes, postamble, pp, ppname_e, ppname_g, preamble, radius, ref, rest, '

@@ -16,7 +16,7 @@ from camlib import Geometry, FlatCAMRTreeStorage, grace
 from appGUI.GUIElements import FCTable, FCDoubleSpinner, FCCheckBox, FCInputDoubleSpinner, RadioSet, \
     FCButton, FCComboBox, FCLabel, FCComboBox2
 
-from shapely.geometry import base, Polygon, MultiPolygon, LinearRing, Point
+from shapely.geometry import base, Polygon, MultiPolygon, MultiLineString, MultiPoint, GeometryCollection, LinearRing, Point
 from shapely.ops import unary_union, linemerge
 
 from matplotlib.backend_bases import KeyEvent as mpl_key_event
@@ -2310,6 +2310,11 @@ class ToolPaint(AppTool, Gerber):
             if reset:
                 self.flat_geometry = []
 
+            # ## Shapely >= 2.0 collection geometries are not iterable,
+            # so decompose them into a list of individual parts first.
+            if isinstance(geometry, (MultiPolygon, MultiLineString, MultiPoint, GeometryCollection)):
+                geometry = list(geometry.geoms)
+
             # ## If iterable, expand recursively.
             try:
                 for geo in geometry:
@@ -2388,6 +2393,11 @@ class ToolPaint(AppTool, Gerber):
 
             if reset:
                 self.flat_geometry = []
+
+            # ## Shapely >= 2.0 collection geometries are not iterable,
+            # so decompose them into a list of individual parts first.
+            if isinstance(geometry, (MultiPolygon, MultiLineString, MultiPoint, GeometryCollection)):
+                geometry = list(geometry.geoms)
 
             # ## If iterable, expand recursively.
             try:

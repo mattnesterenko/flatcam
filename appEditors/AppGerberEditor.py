@@ -77,8 +77,12 @@ class DrawToolShape(object):
                     pts += DrawToolShape.get_pts(o.exterior)
                     for i in o.interiors:
                         pts += DrawToolShape.get_pts(i)
+                elif type(o) == MultiPolygon:
+                    # Shapely >= 2.0 collection geometries are not iterable, so use .geoms
+                    for poly in o.geoms:
+                        pts += DrawToolShape.get_pts(poly)
                 elif type(o) == MultiLineString:
-                    for line in o:
+                    for line in o.geoms:
                         pts += DrawToolShape.get_pts(line)
                 # ## Has .coords: list them.
                 else:

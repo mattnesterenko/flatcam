@@ -10,10 +10,15 @@ from vispy.visuals import CompoundVisual, LineVisual, MeshVisual, TextVisual, Ma
 from vispy.scene.visuals import VisualNode, generate_docstring, visuals
 from vispy.gloo import set_state
 from vispy.color import Color
-from shapely.geometry import Polygon, LineString, LinearRing
+from shapely.geometry import Polygon, LineString, LinearRing, MultiPolygon, MultiLineString, MultiPoint, \
+    GeometryCollection
 import threading
 import numpy as np
 from appGUI.VisPyTesselators import GLUTess
+
+# Flag used to warn only once when GLU tessellation is unavailable (e.g. libGLU is not
+# installed on the system) instead of spamming the output for every filled shape
+_glu_tess_warned = False
 
 
 class FlatCAMLineVisual(LineVisual):
@@ -36,6 +41,8 @@ def _update_shape_buffers(data, triangulation='glu'):
     :param triangulation: str
         Triangulation engine
     """
+    global _glu_tess_warned
+
     mesh_vertices = []                                              # Vertices for mesh
     mesh_tris = []                                                  # Faces for mesh
     mesh_colors = []                                                # Face colors
@@ -45,48 +52,82 @@ def _update_shape_buffers(data, triangulation='glu'):
     geo, color, face_color, tolerance = data['geometry'], data['color'], data['face_color'], data['tolerance']
 
     if geo is not None and not geo.is_empty:
-        simplified_geo = geo.simplify(tolerance) if tolerance else geo      # Simplified shape
-        pts = []                                                            # Shape line points
-        tri_pts = []                                                        # Mesh vertices
-        tri_tris = []                                                       # Mesh faces
+        # Shapely >= 2.0 collection geometries (MultiPolygon, GeometryCollection, etc.) are
+        # not iterable and cannot be drawn directly, so decompose them into their individual
+        # parts and merge the buffers produced for each part. This is what makes, for example,
+        # an imported image (whose shapes are merged with unary_union into a MultiPolygon) visible.
+        if isinstance(geo, (MultiPolygon, MultiLineString, MultiPoint, GeometryCollection)):
+            for part in geo.geoms:
+                part_data = {'geometry': part, 'color': color, 'face_color': face_color, 'tolerance': tolerance}
+                part_buffers = _update_shape_buffers(part_data, triangulation)
 
-        if type(geo) == LineString:
-            # Prepare lines
-            pts = _linestring_to_segments(list(simplified_geo.coords))
+                # Mesh triangle indices are relative to the vertices of the part that produced
+                # them, so offset them by the number of vertices merged so far
+                vertex_offset = len(mesh_vertices)
+                line_pts += part_buffers['line_pts']
+                line_colors += part_buffers['line_colors']
+                mesh_vertices += part_buffers['mesh_vertices']
+                for tri in part_buffers['mesh_tris']:
+                    # Triangle indices are flat integers for the 'glu' engine, but stay
+                    # compatible with engines returning per-triangle index tuples
+                    if isinstance(tri, (tuple, list)):
+                        mesh_tris.append(tuple(i + vertex_offset for i in tri))
+                    else:
+                        mesh_tris.append(tri + vertex_offset)
+                mesh_colors += part_buffers['mesh_colors']
 
-        elif type(geo) == LinearRing:
-            # Prepare lines
-            pts = _linearring_to_segments(list(simplified_geo.coords))
+        else:
+            simplified_geo = geo.simplify(tolerance) if tolerance else geo      # Simplified shape
+            pts = []                                                            # Shape line points
+            tri_pts = []                                                        # Mesh vertices
+            tri_tris = []                                                       # Mesh faces
 
-        elif type(geo) == Polygon:
-            # Prepare polygon faces
-            if face_color is not None:
-                if triangulation == 'glu':
-                    gt = GLUTess()
-                    tri_tris, tri_pts = gt.triangulate(simplified_geo)
-                else:
-                    print("Triangulation type '%s' isn't implemented. Drawing only edges." % triangulation)
+            if type(geo) == LineString:
+                # Prepare lines
+                pts = _linestring_to_segments(list(simplified_geo.coords))
 
-            # Prepare polygon edges
-            if color is not None:
-                pts = _linearring_to_segments(list(simplified_geo.exterior.coords))
-                for ints in simplified_geo.interiors:
-                    pts += _linearring_to_segments(list(ints.coords))
+            elif type(geo) == LinearRing:
+                # Prepare lines
+                pts = _linearring_to_segments(list(simplified_geo.coords))
 
-        # Appending data for mesh
-        if len(tri_pts) > 0 and len(tri_tris) > 0:
-            mesh_tris += tri_tris
-            mesh_vertices += tri_pts
-            face_color_rgba = Color(face_color).rgba
-            # mesh_colors += [face_color_rgba] * (len(tri_tris) // 3)
-            mesh_colors += [face_color_rgba for __ in range(len(tri_tris) // 3)]
+            elif type(geo) == Polygon:
+                # Prepare polygon faces
+                if face_color is not None:
+                    if triangulation == 'glu':
+                        try:
+                            gt = GLUTess()
+                            tri_tris, tri_pts = gt.triangulate(simplified_geo)
+                        except Exception as e:
+                            # The GLU library may be unavailable on the system (e.g. libGLU is
+                            # not installed), in which case PyOpenGL raises an error when calling
+                            # gluNewTess(). Degrade gracefully to edges-only rendering.
+                            if _glu_tess_warned is False:
+                                _glu_tess_warned = True
+                                print("GLU tessellation is unavailable (%s). Drawing only edges "
+                                      "for filled shapes." % str(e))
+                    else:
+                        print("Triangulation type '%s' isn't implemented. Drawing only edges." % triangulation)
 
-        # Appending data for line
-        if len(pts) > 0:
-            line_pts += pts
-            colo_rgba = Color(color).rgba
-            # line_colors += [colo_rgba] * len(pts)
-            line_colors += [colo_rgba for __ in range(len(pts))]
+                # Prepare polygon edges
+                if color is not None:
+                    pts = _linearring_to_segments(list(simplified_geo.exterior.coords))
+                    for ints in simplified_geo.interiors:
+                        pts += _linearring_to_segments(list(ints.coords))
+
+            # Appending data for mesh
+            if len(tri_pts) > 0 and len(tri_tris) > 0:
+                mesh_tris += tri_tris
+                mesh_vertices += tri_pts
+                face_color_rgba = Color(face_color).rgba
+                # mesh_colors += [face_color_rgba] * (len(tri_tris) // 3)
+                mesh_colors += [face_color_rgba for __ in range(len(tri_tris) // 3)]
+
+            # Appending data for line
+            if len(pts) > 0:
+                line_pts += pts
+                colo_rgba = Color(color).rgba
+                # line_colors += [colo_rgba] * len(pts)
+                line_colors += [colo_rgba for __ in range(len(pts))]
 
     # Store buffers
     data['line_pts'] = line_pts

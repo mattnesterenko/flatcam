@@ -1098,6 +1098,12 @@ class PreferencesUIManager:
         :return:            None
         """
 
+        # Do not overwrite the saved toolbar state while the app is in fullscreen mode: in
+        # fullscreen all the toolbars are temporarily hidden (see MainGUI.on_fullscreen()) and
+        # saving that state would hide the toolbars permanently on the next start up.
+        if self.ui.toggle_fscreen is True:
+            return
+
         # Save the toolbar view
         tb_status = 0
         if self.ui.toolbarfile.isVisible():

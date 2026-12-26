@@ -23,6 +23,7 @@ from lxml import etree as ET
 
 # See: http://toblerity.org/shapely/manual.html
 from shapely.geometry import Polygon, Point, LinearRing
+from shapely.geometry import MultiPolygon, MultiLineString, MultiPoint, GeometryCollection
 
 from shapely.geometry import box as shply_box
 from shapely.ops import unary_union, substring, linemerge
@@ -886,6 +887,15 @@ class Geometry(object):
         if geoset is None:
             geoset = self.solid_geometry
 
+        # NOTE: Shapely >= 2.0 collection geometries are not iterable, so
+        # decompose them to test the individual sub-geometries instead.
+        if isinstance(geoset, (MultiPolygon, MultiLineString, MultiPoint, GeometryCollection)):
+            for sub_geo in geoset.geoms:
+                p = self.find_polygon(point, geoset=sub_geo)
+                if p is not None:
+                    return p
+            return None
+
         try:  # Iterable
             for sub_geo in geoset:
                 p = self.find_polygon(point, geoset=sub_geo)
@@ -1319,7 +1329,7 @@ class Geometry(object):
         #     geos_text_f = []
         #     self.solid_geometry = [self.solid_geometry, geos_text_f]
 
-    def import_image(self, filename, flip=True, units='MM', dpi=96, mode='black', mask=None):
+    def import_image(self, filename, flip=True, units='MM', dpi=600, mode='black', mask=None):
         """
         Imports shapes from an IMAGE file into the object's geometry.
 
@@ -1470,17 +1480,14 @@ class Geometry(object):
             # print("Area is None")
             return None
 
-        # current can be a MultiPolygon
-        try:
-            for p in current:
-                geoms.insert(p.exterior)
-                for i in p.interiors:
-                    geoms.insert(i)
-
-        # Not a Multipolygon. Must be a Polygon
-        except TypeError:
-            geoms.insert(current.exterior)
-            for i in current.interiors:
+        # current can be a MultiPolygon.
+        # NOTE: Shapely >= 2.0 collection geometries are not iterable,
+        # so decompose them into individual polygons first.
+        for p in decompose_geoms(current):
+            if p.is_empty:
+                continue
+            geoms.insert(p.exterior)
+            for i in p.interiors:
                 geoms.insert(i)
 
         while True:
@@ -1495,21 +1502,16 @@ class Geometry(object):
             current = current.buffer(-tooldia * (1 - overlap), int(steps_per_circle))
             if current.area > 0:
 
-                # current can be a MultiPolygon
-                try:
-                    for p in current:
-                        geoms.insert(p.exterior)
-                        for i in p.interiors:
-                            geoms.insert(i)
-                            if prog_plot:
-                                self.plot_temp_shapes(p)
-
-                # Not a Multipolygon. Must be a Polygon
-                except TypeError:
-                    geoms.insert(current.exterior)
+                # current can be a MultiPolygon.
+                # NOTE: Shapely >= 2.0 collection geometries are not iterable,
+                # so decompose them into individual polygons first.
+                for p in decompose_geoms(current):
+                    if p.is_empty:
+                        continue
+                    geoms.insert(p.exterior)
                     if prog_plot:
-                        self.plot_temp_shapes(current.exterior)
-                    for i in current.interiors:
+                        self.plot_temp_shapes(p.exterior)
+                    for i in p.interiors:
                         geoms.insert(i)
                         if prog_plot:
                             self.plot_temp_shapes(i)
@@ -1593,15 +1595,14 @@ class Geometry(object):
                 # geoms.append(path)
                 # geoms.insert(path)
                 # path can be a collection of paths.
-                try:
-                    for p in path:
+                # NOTE: Shapely >= 2.0 collection geometries are not iterable,
+                # so decompose them into individual paths first. Only line
+                # geometries can be indexed as paths (get_points uses coords).
+                for p in decompose_geoms(path):
+                    if isinstance(p, (LineString, LinearRing)) and not p.is_empty:
                         geoms.insert(p)
                         if prog_plot:
                             self.plot_temp_shapes(p)
-                except TypeError:
-                    geoms.insert(path)
-                    if prog_plot:
-                        self.plot_temp_shapes(path)
 
                 if prog_plot:
                     self.temp_shapes.redraw()
@@ -1610,7 +1611,10 @@ class Geometry(object):
 
         # Clean inside edges (contours) of the original polygon
         if contour:
-            buffered_poly = autolist(polygon_to_clear.buffer(-tooldia / 2, int(steps_per_circle)))
+            # NOTE: Shapely >= 2.0 collection geometries are not iterable,
+            # so decompose the buffered geometry into individual polygons.
+            buffered_poly = [x for x in decompose_geoms(polygon_to_clear.buffer(-tooldia / 2, int(steps_per_circle)))
+                             if isinstance(x, Polygon)]
             outer_edges = [x.exterior for x in buffered_poly]
 
             inner_edges = []
@@ -1766,17 +1770,14 @@ class Geometry(object):
         lines_trimmed = unary_union(lines_trimmed)
 
         # Add lines to storage
-        try:
-            for line in lines_trimmed:
-                if isinstance(line, LineString) or isinstance(line, LinearRing):
-                    if not line.is_empty:
-                        geoms.insert(line)
-                else:
-                    log.debug("camlib.Geometry.clear_polygon3(). Not a line: %s" % str(type(line)))
-        except TypeError:
-            # in case lines_trimmed are not iterable (Linestring, LinearRing)
-            if not lines_trimmed.is_empty:
-                geoms.insert(lines_trimmed)
+        # NOTE: Shapely >= 2.0 collection geometries are not iterable,
+        # so decompose the union result into individual lines first.
+        for line in decompose_geoms(lines_trimmed):
+            if isinstance(line, LineString) or isinstance(line, LinearRing):
+                if not line.is_empty:
+                    geoms.insert(line)
+            else:
+                log.debug("camlib.Geometry.clear_polygon3(). Not a line: %s" % str(type(line)))
 
         # Add margin (contour) to storage
         if contour:
@@ -8519,6 +8520,28 @@ def dict2obj(d):
 #
 #         return [{"path": path.intersection(self.polygons[i]),
 #                  "z": self.data[i][2]} for i in crossing]
+
+
+def decompose_geoms(geo):
+    """
+    Yields the individual, non-collection parts of a Shapely geometry.
+
+    Collection geometries (MultiPolygon, MultiLineString, MultiPoint and
+    GeometryCollection) are decomposed recursively through their ``geoms``
+    attribute. NOTE: since Shapely 2.0 collection geometries are not
+    iterable anymore, code that splits collections must not iterate the
+    collection itself. Geometries that are not collections are yielded
+    as-is.
+
+    :param geo: Shapely geometry, possibly a collection
+    :return: generator of non-collection Shapely geometries
+    """
+    if isinstance(geo, (MultiPolygon, MultiLineString, MultiPoint, GeometryCollection)):
+        for part in geo.geoms:
+            for sub_part in decompose_geoms(part):
+                yield sub_part
+    else:
+        yield geo
 
 
 def autolist(obj):

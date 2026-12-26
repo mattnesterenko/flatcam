@@ -29,7 +29,13 @@ class GLUTess:
         pass
 
     def _on_combine(self, coords, data, weight):
-        return coords[0], coords[1], coords[2]
+        # GLU requests data for a new vertex created where contours intersect.
+        # Append that vertex to the points list and return its index, so that
+        # the VERTEX callback receives a proper integer. The previous
+        # implementation returned a tuple of coordinates, which leaked float
+        # tuples into the triangle index list and corrupted the mesh data.
+        self.pts.append((float(coords[0]), float(coords[1])))
+        return len(self.pts) - 1
 
     @staticmethod
     def _on_error(errno):
