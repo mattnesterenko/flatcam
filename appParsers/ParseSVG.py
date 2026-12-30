@@ -172,32 +172,44 @@ def path2shapely(path, object_type, res=1.0, units='MM', factor=1.0):
     if points:
         rings.append(points)
 
+    # Shapely needs at least 2 points to build a line, so drop the rings that
+    # are too short instead of letting MultiLineString() raise and lose the
+    # whole path because of a single degenerate sub-path.
+    rings = [ring for ring in rings if len(ring) > 1]
+
+    if len(rings) == 0:
+        return geometry
+
+    # Keep 'rings' as a plain list of coordinate lists: since Shapely >= 2.0
+    # the geometry objects are no longer sized, indexed nor iterable, so the
+    # code below works on the coordinates themselves instead of on a
+    # MultiLineString. This call is kept only as a validation of the rings.
     try:
-        rings = MultiLineString(rings)
+        MultiLineString(rings)
     except Exception as e:
         log.debug("ParseSVG.path2shapely() MString --> %s" % str(e))
         return None
 
-    if len(rings) > 0:
-        if len(rings) == 1 and not isinstance(rings, MultiLineString):
-            # Polygons are closed and require more than 2 points
-            if Point(rings[0][0]).almost_equals(Point(rings[0][-1])) and len(rings[0]) > 2:
-                geo_element = Polygon(rings[0])
-            else:
-                geo_element = LineString(rings[0])
+    if len(rings) == 1:
+        # Polygons are closed and require more than 2 points
+        if Point(rings[0][0]).equals(Point(rings[0][-1])) and len(rings[0]) > 2:
+            geo_element = Polygon(rings[0])
         else:
+            geo_element = LineString(rings[0])
+    else:
+        try:
+            geo_element = Polygon(rings[0], rings[1:])
+        except Exception:
+            coords = []
+            for line in rings:
+                coords.append(line[0])
+                coords.append(line[1])
             try:
-                geo_element = Polygon(rings[0], rings[1:])
+                geo_element = Polygon(coords)
             except Exception:
-                coords = []
-                for line in rings:
-                    coords.append(line.coords[0])
-                    coords.append(line.coords[1])
-                try:
-                    geo_element = Polygon(coords)
-                except Exception:
-                    geo_element = LineString(coords)
-        geometry.append(geo_element)
+                geo_element = LineString(coords)
+
+    geometry.append(geo_element)
     return geometry
 
 
@@ -213,8 +225,8 @@ def svgrect2shapely(rect, n_points=32, factor=1.0):
     :type factor:       float
     :return:            shapely.geometry.polygon.LinearRing
     """
-    w = svgparselength(rect.get('width'))[0]
-    h = svgparselength(rect.get('height'))[0]
+    w = svgparselength(rect.get('width'))[0] * factor
+    h = svgparselength(rect.get('height'))[0] * factor
 
     x_obj = rect.get('x')
     if x_obj is not None:
@@ -228,10 +240,10 @@ def svgrect2shapely(rect, n_points=32, factor=1.0):
     else:
         y = 0
 
+    # 'rx'/'ry' are length strings, so they must be parsed before being scaled:
+    # multiplying the raw string by 'factor' raises a TypeError.
     rxstr = rect.get('rx')
-    rxstr = rxstr * factor if rxstr else rxstr
     rystr = rect.get('ry')
-    rystr = rystr * factor if rystr else rystr
 
     if rxstr is None and rystr is None:  # Sharp corners
         pts = [
@@ -239,8 +251,8 @@ def svgrect2shapely(rect, n_points=32, factor=1.0):
         ]
 
     else:  # Rounded corners
-        rx = 0.0 if rxstr is None else svgparselength(rxstr)[0]
-        ry = 0.0 if rystr is None else svgparselength(rystr)[0]
+        rx = 0.0 if rxstr is None else svgparselength(rxstr)[0] * factor
+        ry = 0.0 if rystr is None else svgparselength(rystr)[0] * factor
 
         n_points = int(n_points / 4 + 0.5)
         t = np.arange(n_points, dtype=float) / n_points / 4
