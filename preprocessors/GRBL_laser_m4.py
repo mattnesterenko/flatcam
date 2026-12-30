@@ -12,10 +12,10 @@ from appPreProcessor import *
 # is compatible with almost any version of Grbl.
 # It is a variant of the GRBL_laser preprocessor, for the case when it is used
 # together with a LASER connected on the SPINDLE connector, with these changes:
-# - M04 (spindle CCW) is used instead of M03 to turn the laser ON
+# - M04 (spindle CCW) is issued only once, at the start of the program, after a
+#   G0 X0 Y0 Z0 rapid move; the laser stays ON until the single M5 at the end
+#   of the program (no other M3/M4/M5 codes are emitted in between)
 # - no safe Z position is reached at start-up and no dwell (pause) is inserted
-# - a G0 X0 Y0 Z0 rapid move is added at the beginning of the code, before
-#   the first M04 (laser ON) is executed
 
 
 class GRBL_laser_m4(PreProc):
@@ -28,8 +28,9 @@ class GRBL_laser_m4(PreProc):
         units = ' ' + str(p['units']).lower()
         gcode = '(This preprocessor is used with a motion controller loaded with GRBL firmware. )\n'
         gcode += '(It is for the case when it is used together with a LASER connected on the SPINDLE connector.)\n'
-        gcode += '(It is a variant of GRBL_laser: it uses M04 instead of M03, it does not move to a safe Z position\n'
-        gcode += '(at start-up, it does not pause and it rapids to X0 Y0 Z0 before the laser is turned ON.)\n\n'
+        gcode += '(It is a variant of GRBL_laser: M04 is issued only once, at the start of the program (after a\n'
+        gcode += '(G0 X0 Y0 Z0 rapid move), and the laser stays ON until the single M5 at the end of the program.\n'
+        gcode += '(No other M3/M4/M5 codes are emitted in between. There is no safe Z move at start-up, no pause.)\n\n'
 
         xmin = '%.*f' % (p.coords_decimals, p['options']['xmin'])
         xmax = '%.*f' % (p.coords_decimals, p['options']['xmax'])
@@ -58,7 +59,13 @@ class GRBL_laser_m4(PreProc):
         gcode += 'G17\n'
         gcode += 'G94\n'
         # rapid to the machine origin before the laser (M04) is turned ON
-        gcode += 'G0 X0 Y0 Z0'
+        gcode += 'G0 X0 Y0 Z0\n'
+        # turn the laser ON once, at the start of the program; it stays ON until
+        # the M5 at the end of the program (no other M3/M4/M5 codes are emitted)
+        if p.spindlespeed:
+            gcode += 'M04 S%s' % str(p.spindlespeed)
+        else:
+            gcode += 'M04'
 
         return gcode
 
@@ -67,20 +74,21 @@ class GRBL_laser_m4(PreProc):
         return ''
 
     def lift_code(self, p):
-        return 'M5'
+        # the laser stays ON between the M04 at the start and the M5 at the end
+        # of the program, so no M5 is emitted here
+        return ''
 
     def down_code(self, p):
-        # use M04 (instead of M03) to turn the laser ON
-        if p.spindlespeed:
-            return 'M04 S%s' % str(p.spindlespeed)
-        else:
-            return 'M04'
+        # the laser is already ON (M04 is issued once, in start_code), so no
+        # M04 is emitted here
+        return ''
 
     def toolchange_code(self, p):
         return ''
 
     def up_to_zero_code(self, p):
-        return 'M5'
+        # no M5 until the end of the program
+        return ''
 
     def position_code(self, p):
         return ('X' + self.coordinate_format + ' Y' + self.coordinate_format) % \
@@ -108,15 +116,14 @@ class GRBL_laser_m4(PreProc):
         return 'G01 F' + str(self.feedrate_format % (p.fr_decimals, p.z_feedrate))
 
     def spindle_code(self, p):
-        # use M04 (instead of M03) to turn the laser ON
-        if p.spindlespeed:
-            return 'M04 S%s' % str(p.spindlespeed)
-        else:
-            return 'M04'
+        # the laser is already ON (M04 is issued once, in start_code), so no
+        # M04 is emitted here
+        return ''
 
     def dwell_code(self, p):
         # no pause (dwell) at start-up
         return ''
 
     def spindle_stop_code(self, p):
+        # the single M5, at the end of the program
         return 'M5'
