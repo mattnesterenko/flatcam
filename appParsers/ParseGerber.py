@@ -8,7 +8,7 @@ from copy import deepcopy
 from shapely.ops import unary_union, linemerge
 import shapely.affinity as affinity
 from shapely.geometry import box as shply_box
-from shapely.geometry import Point
+from shapely.geometry import Point, MultiLineString, GeometryCollection
 
 from lxml import etree as ET
 import ezdxf
@@ -1888,9 +1888,19 @@ class Gerber(Geometry):
         log.debug("Parsing DXF file geometry into a Gerber object geometry.")
         # Parse into list of shapely objects
         dxf = ezdxf.readfile(filename)
-        geos = getdxfgeo(dxf)
+        geos = list(self.flatten_list(getdxfgeo(dxf)))
         # trying to optimize the resulting geometry by merging contiguous lines
-        geos = linemerge(geos)
+        geos_polys = [g for g in geos if isinstance(g, Polygon)]
+        geos_lines = [g for g in geos if not isinstance(g, Polygon)]
+        merged_lines = linemerge(geos_lines)
+        # linemerge() can return a LineString, a MultiLineString, or an empty
+        # GeometryCollection; normalize to a plain list of geometries
+        if isinstance(merged_lines, (MultiLineString, GeometryCollection)):
+            geos = geos_polys + list(merged_lines.geoms)
+        elif merged_lines.is_empty:
+            geos = geos_polys
+        else:
+            geos = geos_polys + [merged_lines]
 
         # Add to object
         if self.solid_geometry is None:

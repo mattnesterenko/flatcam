@@ -1289,8 +1289,20 @@ class Geometry(object):
 
         merged_lines = linemerge(geos_lines)
         geos = geos_polys
-        for l in list(map(LineString, zip(merged_lines.coords[:-1], merged_lines.coords[1:]))):
-            geos.append(l)
+        # linemerge() returns a single LineString when all lines connect into one
+        # chain, but a MultiLineString or an empty GeometryCollection when they
+        # don't. Split each merged chain into its individual segments.
+        if isinstance(merged_lines, (MultiLineString, GeometryCollection)):
+            merged_parts = list(merged_lines.geoms)
+        elif merged_lines.is_empty:
+            merged_parts = []
+        else:
+            merged_parts = [merged_lines]
+
+        for part in merged_parts:
+            coords = list(part.coords)
+            for l in map(LineString, zip(coords[:-1], coords[1:])):
+                geos.append(l)
 
         # Add to object
         if self.solid_geometry is None:
