@@ -1056,6 +1056,7 @@ class App(QtCore.QObject):
         self.invert_tool = None
         self.corners_tool = None
         self.etch_tool = None
+        self.outline_tool = None
 
         # always install tools only after the shell is initialized because the self.inform.emit() depends on shell
         try:
@@ -2038,6 +2039,9 @@ class App(QtCore.QObject):
 
         self.etch_tool = ToolEtchCompensation(self)
         self.etch_tool.install(icon=QtGui.QIcon(self.resource_location + '/etch_32.png'), pos=self.ui.menutool)
+
+        self.outline_tool = ToolOutline(self)
+        self.outline_tool.install(icon=QtGui.QIcon(self.resource_location + '/buffer24.png'), pos=self.ui.menutool)
 
         self.transform_tool = ToolTransform(self)
         self.transform_tool.install(icon=QtGui.QIcon(self.resource_location + '/transform.png'),

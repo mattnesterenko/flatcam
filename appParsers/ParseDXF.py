@@ -57,7 +57,11 @@ def dxfcircle2shapely(circle, n_points=100):
     radius = circle.dxf.radius
     geo = Point(center_pt).buffer(radius, int(n_points / 4))
 
-    return geo
+    # Return the circle as an outline (a closed curve) instead of a solid filled
+    # disc, so DXF circles are treated like LINE/ARC entities (zero-width
+    # strokes). This matches the intent of KiCad schematic exports, where the
+    # circle is a stroke with no fill.
+    return LineString(geo.exterior.coords)
 
 
 def dxfarc2shapely(arc, n_points=100):

@@ -45,3 +45,5 @@ from appTools.ToolPunchGerber import ToolPunchGerber
 from appTools.ToolInvertGerber import ToolInvertGerber
 from appTools.ToolCorners import ToolCorners
 from appTools.ToolEtchCompensation import ToolEtchCompensation
+
+from appTools.ToolOutline import ToolOutline
