@@ -67,7 +67,7 @@ from appObjects.AppObject import AppObject
 # FlatCAM Parsing files
 from appParsers.ParseExcellon import Excellon
 from appParsers.ParseGerber import Gerber
-from camlib import to_dict, dict2obj, ET, ParseError, Geometry, CNCjob
+from camlib import to_dict, dict2obj, ET, ParseError, Geometry, CNCjob, ensure_wsl_software_gl
 
 # FlatCAM appGUI
 from appGUI.PlotCanvas import *
@@ -276,6 +276,14 @@ class App(QtCore.QObject):
         """
 
         super().__init__()
+
+        # Force software OpenGL rendering on WSL before any GL context is
+        # created (WSLg's D3D12 path aborts Qt/vispy during painting).
+        # No-op off WSL and when the user already set the variable; the
+        # FlatCAM.py entry point usually takes care of this even earlier.
+        if ensure_wsl_software_gl():
+            log.debug("WSL detected: forcing software OpenGL rendering "
+                      "(LIBGL_ALWAYS_SOFTWARE=1) to avoid D3D12 GL crashes.")
 
         log.info("FlatCAM Starting...")
 

@@ -1,6 +1,20 @@
 import sys
 import os
 
+# WSLg's hardware OpenGL path (Mesa D3D12 via /dev/dxg) aborts Qt/vispy
+# during painting ('Pure virtual function called!' / SIGSEGV), e.g. when
+# the canvas is repainted with a large amount of geometry. Force Mesa's
+# software renderer (llvmpipe) on WSL *before* any Qt/OpenGL import
+# happens, so FlatCAM does not crash however it is started. A value
+# already present in the environment (user choice) is respected.
+# Keep in sync with the assets/linux/flatcam-beta launcher script.
+from camlib import ensure_wsl_software_gl
+
+if ensure_wsl_software_gl():
+    print("FlatCAM: WSL detected. Forcing software OpenGL rendering "
+          "(LIBGL_ALWAYS_SOFTWARE=1). Set it to '0' in the environment "
+          "to override.")
+
 from PyQt5 import QtWidgets
 from PyQt5.QtCore import QSettings, Qt
 from app_Main import App

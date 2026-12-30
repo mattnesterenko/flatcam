@@ -12,6 +12,8 @@ from io import StringIO
 
 from numpy.linalg import solve, norm
 
+import os
+import sys
 import platform
 from copy import deepcopy
 
@@ -91,6 +93,67 @@ log.addHandler(handler)
 
 if '_' not in builtins.__dict__:
     _ = gettext.gettext
+
+
+def is_wsl():
+    """
+    Detects whether FlatCAM is running under the Windows Subsystem for
+    Linux (WSL1 or WSL2).
+
+    :return: True if running under WSL.
+    :rtype: bool
+    """
+    if not sys.platform.startswith('linux'):
+        return False
+
+    try:
+        with open('/proc/version', 'r') as f:
+            if 'microsoft' in f.read().lower():
+                return True
+    except (IOError, OSError):
+        pass
+
+    # Fallbacks for setups where /proc/version is not readable
+    if os.path.exists('/dev/dxg') or os.path.isdir('/usr/lib/wsl/lib'):
+        return True
+
+    return 'WSL_DISTRO_NAME' in os.environ or 'WSLENV' in os.environ
+
+
+def ensure_wsl_software_gl():
+    """
+    Forces Mesa's software OpenGL renderer (llvmpipe) when running under
+    WSL, unless the user has already set LIBGL_ALWAYS_SOFTWARE.
+
+    WSLg's hardware GL path (Mesa D3D12 via /dev/dxg) is not safe to use:
+    it can abort Qt/vispy during painting ('Pure virtual function called!'
+    / SIGSEGV) -- for example when the canvas is repainted with a large
+    amount of geometry after a Buffer operation -- and wedging the D3D12
+    device has been observed to hang the Windows host. Software rendering
+    is stable and plenty fast for FlatCAM's 2D workload. A user-provided
+    value of LIBGL_ALWAYS_SOFTWARE is always respected.
+
+    This mirrors the policy of the assets/linux/flatcam-beta launcher
+    script, so FlatCAM does not crash when started outside that script
+    (e.g. 'python FlatCAM.py' from a terminal or an IDE).
+
+    Must be called before the first OpenGL context is created.
+
+    :return: True if this call forced software rendering.
+    :rtype: bool
+    """
+    if not sys.platform.startswith('linux'):
+        return False
+
+    # Respect an explicit user choice (e.g. '0' to force hardware GL)
+    if 'LIBGL_ALWAYS_SOFTWARE' in os.environ:
+        return False
+
+    if not is_wsl():
+        return False
+
+    os.environ['LIBGL_ALWAYS_SOFTWARE'] = '1'
+    return True
 
 
 class ParseError(Exception):
