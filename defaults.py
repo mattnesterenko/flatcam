@@ -582,8 +582,13 @@ class FlatCAMDefaults:
         "tools_transform_scale_y": 1.0,
         "tools_transform_scale_link": True,
 
+        "tools_transform_scale_to_size_x": 10.0,
+        "tools_transform_scale_to_size_y": 10.0,
+        "tools_transform_scale_size_link": True,
+
         "tools_transform_offset_x": 0.0,
         "tools_transform_offset_y": 0.0,
+        "tools_transform_offset_link": True,
 
         "tools_transform_buffer_dis": 0.0,
         "tools_transform_buffer_factor": 100.0,

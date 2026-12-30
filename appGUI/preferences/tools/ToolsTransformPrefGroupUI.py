@@ -179,9 +179,51 @@ class ToolsTransformPrefGroupUI(OptionsGroupUI):
         grid0.addWidget(self.scaley_label, 16, 0)
         grid0.addWidget(self.scaley_entry, 16, 1)
 
+        # ## Scale to Size
+        scale_to_size_title_lbl = QtWidgets.QLabel('<b>%s</b>' % _("Scale to Size"))
+        grid0.addWidget(scale_to_size_title_lbl, 18, 0)
+
+        self.scale_size_link_cb = FCCheckBox(_("Link"))
+        self.scale_size_link_cb.setToolTip(
+            _("Link the Y size entry to X size entry and copy its content.")
+        )
+        grid0.addWidget(self.scale_size_link_cb, 18, 1)
+
+        self.scale_size_x_entry = FCDoubleSpinner()
+        self.scale_size_x_entry.set_range(0, 1000000.0)
+        self.scale_size_x_entry.set_precision(self.decimals)
+        self.scale_size_x_entry.setSingleStep(0.1)
+
+        self.scale_size_x_label = QtWidgets.QLabel('%s:' % _("X size"))
+        self.scale_size_x_label.setToolTip(
+            _("Target width for the selected object(s) in current units.")
+        )
+        grid0.addWidget(self.scale_size_x_label, 20, 0)
+        grid0.addWidget(self.scale_size_x_entry, 20, 1)
+
+        self.scale_size_y_entry = FCDoubleSpinner()
+        self.scale_size_y_entry.set_range(0, 1000000.0)
+        self.scale_size_y_entry.set_precision(self.decimals)
+        self.scale_size_y_entry.setSingleStep(0.1)
+
+        self.scale_size_y_label = QtWidgets.QLabel('%s:' % _("Y size"))
+        self.scale_size_y_label.setToolTip(
+            _("Target height for the selected object(s) in current units.")
+        )
+        grid0.addWidget(self.scale_size_y_label, 21, 0)
+        grid0.addWidget(self.scale_size_y_entry, 21, 1)
+
         # ## Offset
         offset_title_lbl = QtWidgets.QLabel('<b>%s</b>' % _("Offset"))
-        grid0.addWidget(offset_title_lbl, 20, 0, 1, 2)
+        grid0.addWidget(offset_title_lbl, 23, 0)
+
+        self.offset_link_cb = FCCheckBox(_("Link"))
+        self.offset_link_cb.setToolTip(
+            _("Link the Y offset to X offset.\n"
+              "When checked, the Offset X button will apply\n"
+              "the offset to both X and Y axes.")
+        )
+        grid0.addWidget(self.offset_link_cb, 23, 1)
 
         self.offx_entry = FCDoubleSpinner()
         self.offx_entry.set_range(-10000.0000, 10000.0000)
@@ -192,8 +234,8 @@ class ToolsTransformPrefGroupUI(OptionsGroupUI):
         self.offx_label.setToolTip(
            _("Distance to offset on X axis. In current units.")
         )
-        grid0.addWidget(self.offx_label, 22, 0)
-        grid0.addWidget(self.offx_entry, 22, 1)
+        grid0.addWidget(self.offx_label, 25, 0)
+        grid0.addWidget(self.offx_entry, 25, 1)
 
         # ## Offset distance on Y axis
         self.offy_entry = FCDoubleSpinner()
@@ -205,12 +247,12 @@ class ToolsTransformPrefGroupUI(OptionsGroupUI):
         self.offy_label.setToolTip(
             _("Distance to offset on Y axis. In current units.")
         )
-        grid0.addWidget(self.offy_label, 24, 0)
-        grid0.addWidget(self.offy_entry, 24, 1)
+        grid0.addWidget(self.offy_label, 27, 0)
+        grid0.addWidget(self.offy_entry, 27, 1)
 
         # ## Buffer
         buffer_title_lbl = QtWidgets.QLabel('<b>%s</b>' % _("Buffer"))
-        grid0.addWidget(buffer_title_lbl, 26, 0)
+        grid0.addWidget(buffer_title_lbl, 29, 0)
 
         self.buffer_rounded_cb = FCCheckBox()
         self.buffer_rounded_cb.setText('%s' % _("Rounded"))
@@ -221,7 +263,7 @@ class ToolsTransformPrefGroupUI(OptionsGroupUI):
               "of the buffered shape.")
         )
 
-        grid0.addWidget(self.buffer_rounded_cb, 26, 1)
+        grid0.addWidget(self.buffer_rounded_cb, 29, 1)
 
         self.buffer_label = QtWidgets.QLabel('%s:' % _("Distance"))
         self.buffer_label.setToolTip(
@@ -237,8 +279,8 @@ class ToolsTransformPrefGroupUI(OptionsGroupUI):
         self.buffer_entry.setWrapping(True)
         self.buffer_entry.set_range(-10000.0000, 10000.0000)
 
-        grid0.addWidget(self.buffer_label, 28, 0)
-        grid0.addWidget(self.buffer_entry, 28, 1)
+        grid0.addWidget(self.buffer_label, 31, 0)
+        grid0.addWidget(self.buffer_entry, 31, 1)
 
         self.buffer_factor_label = QtWidgets.QLabel('%s:' % _("Value"))
         self.buffer_factor_label.setToolTip(
@@ -255,7 +297,7 @@ class ToolsTransformPrefGroupUI(OptionsGroupUI):
         self.buffer_factor_entry.setWrapping(True)
         self.buffer_factor_entry.setSingleStep(1)
 
-        grid0.addWidget(self.buffer_factor_label, 30, 0)
-        grid0.addWidget(self.buffer_factor_entry, 30, 1)
+        grid0.addWidget(self.buffer_factor_label, 33, 0)
+        grid0.addWidget(self.buffer_factor_entry, 33, 1)
 
         self.layout.addStretch()

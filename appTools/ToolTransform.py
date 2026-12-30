@@ -45,9 +45,12 @@ class ToolTransform(AppTool):
 
         self.ui.scalex_button.clicked.connect(self.on_scalex)
         self.ui.scaley_button.clicked.connect(self.on_scaley)
+        self.ui.scale_size_button.clicked.connect(self.on_scale_to_size)
+        self.ui.scale_size_link_cb.stateChanged.connect(self.on_scale_size_link_changed)
 
         self.ui.offx_button.clicked.connect(self.on_offx)
         self.ui.offy_button.clicked.connect(self.on_offy)
+        self.ui.offset_link_cb.stateChanged.connect(self.on_offset_link_changed)
 
         self.ui.flipx_button.clicked.connect(self.on_flipx)
         self.ui.flipy_button.clicked.connect(self.on_flipy)
@@ -103,8 +106,23 @@ class ToolTransform(AppTool):
         self.ui.scaley_entry.set_value(self.app.defaults["tools_transform_scale_y"])
         self.ui.scale_link_cb.set_value(self.app.defaults["tools_transform_scale_link"])
 
+        self.ui.scale_size_x_entry.set_value(self.app.defaults["tools_transform_scale_to_size_x"])
+        self.ui.scale_size_y_entry.set_value(self.app.defaults["tools_transform_scale_to_size_y"])
+        self.ui.scale_size_link_cb.set_value(self.app.defaults["tools_transform_scale_size_link"])
+        if self.app.defaults["tools_transform_scale_size_link"]:
+            self.ui.scale_size_y_entry.setDisabled(True)
+        else:
+            self.ui.scale_size_y_entry.setDisabled(False)
+
         self.ui.offx_entry.set_value(self.app.defaults["tools_transform_offset_x"])
         self.ui.offy_entry.set_value(self.app.defaults["tools_transform_offset_y"])
+        self.ui.offset_link_cb.set_value(self.app.defaults["tools_transform_offset_link"])
+        if self.app.defaults["tools_transform_offset_link"]:
+            self.ui.offy_entry.setDisabled(True)
+            self.ui.offy_button.setDisabled(True)
+        else:
+            self.ui.offy_entry.setDisabled(False)
+            self.ui.offy_button.setDisabled(False)
 
         self.ui.buffer_entry.set_value(self.app.defaults["tools_transform_buffer_dis"])
         self.ui.buffer_factor_entry.set_value(self.app.defaults["tools_transform_buffer_factor"])
@@ -253,12 +271,66 @@ class ToolTransform(AppTool):
 
         self.app.worker_task.emit({'fcn': self.on_scale, 'params': [axis, xvalue, yvalue, point]})
 
+    def on_scale_to_size(self):
+        target_x = float(self.ui.scale_size_x_entry.get_value())
+        target_y = float(self.ui.scale_size_y_entry.get_value())
+
+        if self.ui.scale_size_link_cb.get_value():
+            target_y = target_x
+
+        if target_x <= 0 or target_y <= 0:
+            self.app.inform.emit('[WARNING_NOTCL] %s' %
+                                 _("Target size must be greater than 0."))
+            return
+
+        obj_list = self.app.collection.get_selected()
+        if not obj_list:
+            self.app.inform.emit('[WARNING_NOTCL] %s' % _("No object is selected."))
+            return
+
+        # calculate the current bounds of the selected objects
+        xmin, ymin, xmax, ymax = self.alt_bounds(obj_list)
+        current_x = xmax - xmin
+        current_y = ymax - ymin
+
+        if current_x <= 0 or current_y <= 0:
+            self.app.inform.emit('[WARNING_NOTCL] %s' %
+                                 _("Cannot scale an object with zero size."))
+            return
+
+        # calculate the scale factors needed to reach the target size
+        xfactor = target_x / current_x
+        yfactor = target_y / current_y
+
+        if xfactor == 1 and yfactor == 1:
+            self.app.inform.emit('[WARNING_NOTCL] %s' %
+                                 _("The object is already at the target size."))
+            return
+
+        # use the center of the selection as the reference point
+        px = (xmax + xmin) * 0.5
+        py = (ymax + ymin) * 0.5
+
+        self.app.worker_task.emit({'fcn': self.on_scale,
+                                   'params': ['XY', xfactor, yfactor, (px, py)]})
+
+    def on_scale_size_link_changed(self, state):
+        if state == QtCore.Qt.Checked:
+            self.ui.scale_size_y_entry.setDisabled(True)
+            self.ui.scale_size_y_entry.set_value(self.ui.scale_size_x_entry.get_value())
+        else:
+            self.ui.scale_size_y_entry.setDisabled(False)
+
     def on_offx(self):
         value = float(self.ui.offx_entry.get_value())
         if value == 0:
             self.app.inform.emit('[WARNING_NOTCL] %s' % _("Offset transformation can not be done for a value of 0."))
             return
-        axis = 'X'
+
+        if self.ui.offset_link_cb.get_value():
+            axis = 'XY'
+        else:
+            axis = 'X'
 
         self.app.worker_task.emit({'fcn': self.on_offset, 'params': [axis, value]})
 
@@ -270,6 +342,15 @@ class ToolTransform(AppTool):
         axis = 'Y'
 
         self.app.worker_task.emit({'fcn': self.on_offset, 'params': [axis, value]})
+
+    def on_offset_link_changed(self, state):
+        if state == QtCore.Qt.Checked:
+            self.ui.offy_entry.setDisabled(True)
+            self.ui.offy_button.setDisabled(True)
+            self.ui.offy_entry.set_value(self.ui.offx_entry.get_value())
+        else:
+            self.ui.offy_entry.setDisabled(False)
+            self.ui.offy_button.setDisabled(False)
 
     def on_buffer_by_distance(self):
         value = self.ui.buffer_entry.get_value()
@@ -429,6 +510,11 @@ class ToolTransform(AppTool):
                             elif axis == 'Y':
                                 sel_obj.offset((0, num))
                                 # add information to the object that it was changed and how much
+                                sel_obj.options['offset_y'] = num
+                            elif axis == 'XY':
+                                sel_obj.offset((num, num))
+                                # add information to the object that it was changed and how much
+                                sel_obj.options['offset_x'] = num
                                 sel_obj.options['offset_y'] = num
                             self.app.app_obj.object_changed.emit(sel_obj)
                         sel_obj.plot()
@@ -763,14 +849,68 @@ class TransformUI:
                                               self.scaley_button
                                           ], logic=False)
 
+        # ## Scale to Size
         separator_line = QtWidgets.QFrame()
         separator_line.setFrameShape(QtWidgets.QFrame.HLine)
         separator_line.setFrameShadow(QtWidgets.QFrame.Sunken)
-        grid0.addWidget(separator_line, 21, 0, 1, 3)
+        grid0.addWidget(separator_line, 20, 0, 1, 3)
+
+        scale_to_size_title_label = FCLabel("<font size=3><b>%s</b></font>" % _("Scale to Size"))
+        scale_to_size_title_label.setToolTip(
+            _("Scale the selected object(s) to a specific size\n"
+              "in the current units (e.g. millimeters).\n"
+              "The scale factor is calculated automatically\n"
+              "from the current object size and the target size.")
+        )
+        grid0.addWidget(scale_to_size_title_label, 21, 0, 1, 2)
+
+        self.scale_size_link_cb = FCCheckBox()
+        self.scale_size_link_cb.setText(_("Link"))
+        self.scale_size_link_cb.setToolTip(
+            _("Link the Y size entry to X size entry and copy its content.")
+        )
+        grid0.addWidget(self.scale_size_link_cb, 21, 2)
+
+        self.scale_size_x_label = FCLabel('%s:' % _("X size"))
+        self.scale_size_x_label.setToolTip(
+            _("Target width for the selected object(s) in current units.")
+        )
+        self.scale_size_x_entry = FCDoubleSpinner(callback=self.confirmation_message)
+        self.scale_size_x_entry.set_precision(self.decimals)
+        self.scale_size_x_entry.setMinimum(0)
+        self.scale_size_x_entry.setMaximum(1e6)
+
+        self.scale_size_y_label = FCLabel('%s:' % _("Y size"))
+        self.scale_size_y_label.setToolTip(
+            _("Target height for the selected object(s) in current units.")
+        )
+        self.scale_size_y_entry = FCDoubleSpinner(callback=self.confirmation_message)
+        self.scale_size_y_entry.set_precision(self.decimals)
+        self.scale_size_y_entry.setMinimum(0)
+        self.scale_size_y_entry.setMaximum(1e6)
+
+        self.scale_size_button = FCButton(_("Scale to Size"))
+        self.scale_size_button.setToolTip(
+            _("Scale the selected object(s) to the target dimensions.\n"
+              "The point of reference is the middle of\n"
+              "the bounding box for all selected objects.")
+        )
+        self.scale_size_button.setMinimumWidth(90)
+
+        grid0.addWidget(self.scale_size_x_label, 22, 0)
+        grid0.addWidget(self.scale_size_x_entry, 22, 1)
+        grid0.addWidget(self.scale_size_y_label, 23, 0)
+        grid0.addWidget(self.scale_size_y_entry, 23, 1)
+        grid0.addWidget(self.scale_size_button, 23, 2)
+
+        separator_line = QtWidgets.QFrame()
+        separator_line.setFrameShape(QtWidgets.QFrame.HLine)
+        separator_line.setFrameShadow(QtWidgets.QFrame.Sunken)
+        grid0.addWidget(separator_line, 24, 0, 1, 3)
 
         # ## Flip Title
         flip_title_label = FCLabel("<font size=3><b>%s</b></font>" % self.flipName)
-        grid0.addWidget(flip_title_label, 23, 0, 1, 3)
+        grid0.addWidget(flip_title_label, 26, 0, 1, 3)
 
         self.flipx_button = FCButton(_("Flip on X"))
         self.flipx_button.setToolTip(
@@ -783,7 +923,7 @@ class TransformUI:
         )
 
         hlay0 = QtWidgets.QHBoxLayout()
-        grid0.addLayout(hlay0, 25, 0, 1, 3)
+        grid0.addLayout(hlay0, 28, 0, 1, 3)
 
         hlay0.addWidget(self.flipx_button)
         hlay0.addWidget(self.flipy_button)
@@ -791,11 +931,20 @@ class TransformUI:
         separator_line = QtWidgets.QFrame()
         separator_line.setFrameShape(QtWidgets.QFrame.HLine)
         separator_line.setFrameShadow(QtWidgets.QFrame.Sunken)
-        grid0.addWidget(separator_line, 27, 0, 1, 3)
+        grid0.addWidget(separator_line, 30, 0, 1, 3)
 
         # ## Offset Title
         offset_title_label = FCLabel("<font size=3><b>%s</b></font>" % self.offsetName)
-        grid0.addWidget(offset_title_label, 29, 0, 1, 3)
+        grid0.addWidget(offset_title_label, 32, 0, 1, 2)
+
+        self.offset_link_cb = FCCheckBox()
+        self.offset_link_cb.setText(_("Link"))
+        self.offset_link_cb.setToolTip(
+            _("Link the Y offset to X offset.\n"
+              "When checked, the Offset X button will apply\n"
+              "the offset to both X and Y axes.")
+        )
+        grid0.addWidget(self.offset_link_cb, 32, 2)
 
         self.offx_label = FCLabel('%s:' % _("X val"))
         self.offx_label.setToolTip(
@@ -813,9 +962,9 @@ class TransformUI:
               "the bounding box for all selected objects.\n"))
         self.offx_button.setMinimumWidth(90)
 
-        grid0.addWidget(self.offx_label, 31, 0)
-        grid0.addWidget(self.offx_entry, 31, 1)
-        grid0.addWidget(self.offx_button, 31, 2)
+        grid0.addWidget(self.offx_label, 34, 0)
+        grid0.addWidget(self.offx_entry, 34, 1)
+        grid0.addWidget(self.offx_button, 34, 2)
 
         self.offy_label = FCLabel('%s:' % _("Y val"))
         self.offy_label.setToolTip(
@@ -833,18 +982,18 @@ class TransformUI:
               "the bounding box for all selected objects.\n"))
         self.offy_button.setMinimumWidth(90)
 
-        grid0.addWidget(self.offy_label, 32, 0)
-        grid0.addWidget(self.offy_entry, 32, 1)
-        grid0.addWidget(self.offy_button, 32, 2)
+        grid0.addWidget(self.offy_label, 35, 0)
+        grid0.addWidget(self.offy_entry, 35, 1)
+        grid0.addWidget(self.offy_button, 35, 2)
 
         separator_line = QtWidgets.QFrame()
         separator_line.setFrameShape(QtWidgets.QFrame.HLine)
         separator_line.setFrameShadow(QtWidgets.QFrame.Sunken)
-        grid0.addWidget(separator_line, 34, 0, 1, 3)
+        grid0.addWidget(separator_line, 37, 0, 1, 3)
 
         # ## Buffer Title
         buffer_title_label = FCLabel("<font size=3><b>%s</b></font>" % self.bufferName)
-        grid0.addWidget(buffer_title_label, 35, 0, 1, 2)
+        grid0.addWidget(buffer_title_label, 38, 0, 1, 2)
 
         self.buffer_rounded_cb = FCCheckBox('%s' % _("Rounded"))
         self.buffer_rounded_cb.setToolTip(
@@ -854,7 +1003,7 @@ class TransformUI:
               "of the buffered shape.")
         )
 
-        grid0.addWidget(self.buffer_rounded_cb, 35, 2)
+        grid0.addWidget(self.buffer_rounded_cb, 38, 2)
 
         self.buffer_label = FCLabel('%s:' % _("Distance"))
         self.buffer_label.setToolTip(
@@ -877,9 +1026,9 @@ class TransformUI:
         )
         self.buffer_button.setMinimumWidth(90)
 
-        grid0.addWidget(self.buffer_label, 37, 0)
-        grid0.addWidget(self.buffer_entry, 37, 1)
-        grid0.addWidget(self.buffer_button, 37, 2)
+        grid0.addWidget(self.buffer_label, 40, 0)
+        grid0.addWidget(self.buffer_entry, 40, 1)
+        grid0.addWidget(self.buffer_button, 40, 2)
 
         self.buffer_factor_label = FCLabel('%s:' % _("Value"))
         self.buffer_factor_label.setToolTip(
@@ -903,11 +1052,11 @@ class TransformUI:
         )
         self.buffer_factor_button.setMinimumWidth(90)
 
-        grid0.addWidget(self.buffer_factor_label, 38, 0)
-        grid0.addWidget(self.buffer_factor_entry, 38, 1)
-        grid0.addWidget(self.buffer_factor_button, 38, 2)
+        grid0.addWidget(self.buffer_factor_label, 41, 0)
+        grid0.addWidget(self.buffer_factor_entry, 41, 1)
+        grid0.addWidget(self.buffer_factor_button, 41, 2)
 
-        grid0.addWidget(FCLabel(''), 42, 0, 1, 3)
+        grid0.addWidget(FCLabel(''), 45, 0, 1, 3)
 
         self.layout.addStretch()
 

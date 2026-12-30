@@ -517,8 +517,13 @@ class PreferencesUIManager:
             "tools_transform_scale_y": self.ui.tools_defaults_form.tools_transform_group.scaley_entry,
             "tools_transform_scale_link": self.ui.tools_defaults_form.tools_transform_group.scale_link_cb,
 
+            "tools_transform_scale_to_size_x": self.ui.tools_defaults_form.tools_transform_group.scale_size_x_entry,
+            "tools_transform_scale_to_size_y": self.ui.tools_defaults_form.tools_transform_group.scale_size_y_entry,
+            "tools_transform_scale_size_link": self.ui.tools_defaults_form.tools_transform_group.scale_size_link_cb,
+
             "tools_transform_offset_x": self.ui.tools_defaults_form.tools_transform_group.offx_entry,
             "tools_transform_offset_y": self.ui.tools_defaults_form.tools_transform_group.offy_entry,
+            "tools_transform_offset_link": self.ui.tools_defaults_form.tools_transform_group.offset_link_cb,
 
             "tools_transform_buffer_dis": self.ui.tools_defaults_form.tools_transform_group.buffer_entry,
             "tools_transform_buffer_factor": self.ui.tools_defaults_form.tools_transform_group.buffer_factor_entry,
